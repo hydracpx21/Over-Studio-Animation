@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Bone, Box, Camera, Circle, Copy, Eye, EyeOff, FolderPlus, Layers, Lock, Plus, Search,
-  Shirt, Sparkles, Sun, Trash2, Unlock, Wind, Boxes,
+  Shirt, Sun, Trash2, Unlock, Wind, Boxes,
 } from 'lucide-react';
 import type { ObjectKind, SceneObject } from '../../types';
 import { useStudio, PRIMITIVE_LABELS } from '../../store/studioStore';
@@ -13,7 +13,7 @@ function KindIcon({ kind }: { kind: ObjectKind }) {
     case 'light': return <Sun size={13} />;
     case 'camera': return <Camera size={13} />;
     case 'armature': return <Bone size={13} />;
-    case 'particles': return <Sparkles size={13} />;
+    case 'particles': return <Wind size={13} />;
     case 'cloth': return <Shirt size={13} />;
     case 'hair': return <Wind size={13} />;
     case 'group': return <Layers size={13} />;

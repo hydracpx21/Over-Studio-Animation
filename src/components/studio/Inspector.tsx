@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Bone, Box, Camera, ChevronDown, ChevronUp, Diamond, Image as ImageIcon, Layers, Lock,
-  Palette, Plus, RotateCcw, Sun, Trash2, Unlock, Video, Wind, Sparkles, Shirt, Circle,
+  Palette, Plus, RotateCcw, Sun, Trash2, Unlock, Video, Wind, Shirt, Circle,
 } from 'lucide-react';
 import type { ExpressionWeights, ModifierData, SceneObject } from '../../types';
 import { useStudio } from '../../store/studioStore';

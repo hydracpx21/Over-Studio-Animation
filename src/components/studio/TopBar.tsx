@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Box, Bone, Brush, Camera, Clapperboard, Copy, FolderOpen, LayoutDashboard, Network,
   Palette, Pause, Play, Redo2, Save, SkipBack, SkipForward, Undo2, Wind, Workflow,
-  ChevronLeft, ChevronRight, Trash2, Sparkles, Sun, Circle, Grid2x2, Scissors, ArrowUpFromLine,
+  ChevronLeft, ChevronRight, Trash2, UserRound, Sun, Circle, Grid2x2, Scissors, ArrowUpFromLine,
   SquareDashed, Component, FlipHorizontal2, PaintBucket, MousePointer2, Move3d, Rotate3d, Scaling,
   Plus, Image as ImageIcon, Video, Download, Upload, Layers, Check,
 } from 'lucide-react';
@@ -150,8 +150,8 @@ export function TopBar({ onSave, onBack, onImportModel, onExport, onRenderImage,
           <div className="menu-sep" />
           <div className="menu-title">Personagem e efeitos</div>
           <Row label="Esqueleto humanoide" icon={Bone} onClick={() => run(addArmature)} />
-          <Row label="Personagem base" icon={Sparkles} onClick={() => run(addCharacter)} />
-          <Row label="Partículas" icon={Sparkles} onClick={() => run(addParticles)} />
+          <Row label="Personagem base" icon={UserRound} onClick={() => run(addCharacter)} />
+          <Row label="Partículas" icon={Wind} onClick={() => run(addParticles)} />
           <Row label="Tecido" icon={Layers} onClick={() => run(addCloth)} />
           <Row label="Cabelo" icon={Wind} onClick={() => run(addHair)} />
         </Menu>

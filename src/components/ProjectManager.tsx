@@ -3,26 +3,37 @@ import {
   Copy, Download, FolderOpen, HardDrive, Pencil, Plus, Search, Trash2, Upload, X,
   AlertTriangle, Film, Box, Check, Layers,
 } from 'lucide-react';
-import type { ProjectMeta, RenderSettings } from '../types';
+import type { Project, ProjectMeta, RenderSettings } from '../types';
 import { createEmptyProject, formatTime } from '../lib/utils';
 import {
   chooseStorageFolder, deleteProject, duplicateProject, exportProjectFile, getStorageFolderName,
   importProjectFile, listProjects, loadProject, placeholderThumbnail, saveProject, supportsFolderPicker,
   syncFolderProjects,
 } from '../storage/projectStorage';
-import { useStudio } from '../store/studioStore';
 import { Brand } from './ui/Brand';
+import { SettingsMenu } from './settings/SettingsMenu';
+import { useT } from '../i18n/useT';
 import { Modal, TextField, Toast, useToast } from './ui/controls';
 
 const PRESETS = [
   { label: 'Full HD', width: 1920, height: 1080 },
   { label: 'HD', width: 1280, height: 720 },
   { label: 'Vertical', width: 1080, height: 1920 },
-  { label: 'Quadrada', width: 1080, height: 1080 },
+  { label: 'square', width: 1080, height: 1080 },
 ];
 
-export function ProjectManager() {
-  const openProject = useStudio((s) => s.openProject);
+interface ProjectManagerProps {
+  onOpenProject: (project: Project, origin?: DOMRect | null) => void;
+  onLogout: () => void;
+  onCloseApp: () => void;
+}
+
+function cardRect(element?: HTMLElement | null): DOMRect | null {
+  return element?.closest('.pm-card')?.getBoundingClientRect() ?? null;
+}
+
+export function ProjectManager({ onOpenProject, onLogout, onCloseApp }: ProjectManagerProps) {
+  const t = useT();
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -66,11 +77,11 @@ export function ProjectManager() {
     }
   }, [showNew, projects.length]);
 
-  const open = async (id: string) => {
+  const open = async (id: string, origin?: HTMLElement | null) => {
     setBusy(id);
     const project = await loadProject(id);
     setBusy(null);
-    if (project) openProject(project);
+    if (project) onOpenProject(project, cardRect(origin));
     else show('Não foi possível abrir o projeto.');
   };
 
@@ -82,10 +93,11 @@ export function ProjectManager() {
       frameStart: 0,
       frameEnd,
     };
-    const project = createEmptyProject(name.trim() || 'Projeto sem nome', settings);
+    const project = createEmptyProject(name.trim() || t('untitled'), settings);
     await saveProject(project, placeholderThumbnail(project.name));
     setShowNew(false);
-    openProject(project);
+    const origin = document.querySelector<HTMLElement>('.pm-new')?.getBoundingClientRect() ?? null;
+    onOpenProject(project, origin);
   };
 
   const chooseFolder = async () => {
@@ -152,39 +164,37 @@ export function ProjectManager() {
     <div className="pm">
       <div className="pm-top">
         <Brand />
-        <span className="badge" style={{ marginLeft: 4 }}>Project Manager</span>
+        <span className="badge" style={{ marginLeft: 4 }}>PROJECT MANAGER</span>
         <span className="spacer" style={{ flex: 1 }} />
         <div className="pm-storage">
           <HardDrive size={13} />
-          {folder ? <span>Pasta: <b>{folder}</b></span> : <span>Armazenamento: <b>navegador</b></span>}
+          {folder ? <span>{t('storage')}: <b>{folder}</b></span> : <span>{t('storage')}: <b>{t('local')}</b></span>}
           <button className="btn tiny" onClick={chooseFolder} disabled={!supportsFolderPicker()}>
-            {folder ? 'Alterar' : 'Selecionar pasta'}
+            {folder ? t('change') : t('chooseFolder')}
           </button>
         </div>
         <input ref={fileRef} type="file" accept=".json,.over.json,application/json" hidden
           onChange={(e) => onImport(e.target.files?.[0] ?? null)} />
-        <button className="btn" onClick={() => fileRef.current?.click()}><Upload size={14} /> Importar</button>
-        <button className="btn primary" onClick={() => setShowNew(true)}><Plus size={14} /> Novo projeto</button>
+        <button className="btn pm-import" title={t('import')} aria-label={t('import')} onClick={() => fileRef.current?.click()}><Upload size={14} /> <span>{t('import')}</span></button>
+        <button className="btn primary" onClick={() => setShowNew(true)}><Plus size={14} /> {t('newProject')}</button>
+        <SettingsMenu onLogout={onLogout} onCloseApp={onCloseApp} />
       </div>
 
       <div className="pm-body">
         <div className="pm-hero">
           <div>
-            <h1>Projetos</h1>
-            <p>
-              Criação, edição e animação 3D profissional. Cada projeto começa vazio e é armazenado
-              como arquivo real quando uma pasta é selecionada.
-            </p>
+            <h1>{t('projects')}</h1>
+            <p>{t('pmSubtitle')}</p>
           </div>
           <div className="pm-actions">
             <div className="pm-search" style={{ position: 'relative' }}>
               <Search size={13} style={{ position: 'absolute', left: 9, top: 9, color: 'var(--dim)' }} />
-              <input className="input" style={{ paddingLeft: 28 }} placeholder="Buscar projeto…"
+              <input className="input" style={{ paddingLeft: 28 }} placeholder={t('searchProjects')}
                 value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <select className="select" style={{ width: 130 }} value={sort} onChange={(e) => setSort(e.target.value as any)}>
-              <option value="recent">Recentes</option>
-              <option value="name">Nome</option>
+              <option value="recent">{t('recent')}</option>
+              <option value="name">{t('byName')}</option>
             </select>
           </div>
         </div>
@@ -194,28 +204,28 @@ export function ProjectManager() {
         ) : (
           <div className="pm-grid">
             {visible.map((p) => (
-              <div className="pm-card" key={p.id} onClick={() => open(p.id)}>
+              <div className="pm-card" key={p.id} onClick={(e) => open(p.id, e.currentTarget)}>
                 <div className="pm-thumb">
                   <img src={p.thumbnail || placeholderThumbnail(p.name)} alt="" />
                   <div className="overlay" onClick={(e) => e.stopPropagation()}>
-                    <button className="btn small primary" onClick={() => open(p.id)}>
-                      {busy === p.id ? 'Abrindo…' : 'Abrir'}
+                    <button className="btn small primary" onClick={(e) => { e.stopPropagation(); open(p.id, e.currentTarget); }}>
+                      {busy === p.id ? '…' : t('open')}
                     </button>
-                    <button className="btn small icon" title="Duplicar" onClick={() => duplicate(p)}><Copy size={13} /></button>
+                    <button className="btn small icon" title={t('duplicate')} onClick={() => duplicate(p)}><Copy size={13} /></button>
                     <button className="btn small icon" title="Exportar .over.json" onClick={() => doExport(p)}><Download size={13} /></button>
-                    <button className="btn small icon" title="Renomear" onClick={() => { setRenaming(p); setRenameText(p.name); }}><Pencil size={13} /></button>
-                    <button className="btn small icon danger" title="Excluir" onClick={() => setConfirmDel(p)}><Trash2 size={13} /></button>
+                    <button className="btn small icon" title={t('rename')} onClick={() => { setRenaming(p); setRenameText(p.name); }}><Pencil size={13} /></button>
+                    <button className="btn small icon danger" title={t('delete')} onClick={() => setConfirmDel(p)}><Trash2 size={13} /></button>
                   </div>
                 </div>
                 <div className="pm-info">
                   <div className="name">{p.name}</div>
                   <div className="meta">
-                    <span><Box size={10} /> {p.objectCount} obj</span>
+                    <span><Box size={10} /> {p.objectCount} {t('objects')}</span>
                     <span>{formatTime(p.updatedAt)}</span>
                   </div>
                   <div style={{ marginTop: 7, display: 'flex', gap: 5 }}>
                     <span className={`badge${p.storage === 'folder' ? ' accent' : ''}`}>
-                      {p.storage === 'folder' ? <><HardDrive size={9} /> arquivo</> : <><Layers size={9} /> local</>}
+                      {p.storage === 'folder' ? <><HardDrive size={9} /> {t('file')}</> : <><Layers size={9} /> {t('local')}</>}
                     </span>
                   </div>
                 </div>
@@ -223,44 +233,44 @@ export function ProjectManager() {
             ))}
             <button className="pm-new" onClick={() => setShowNew(true)}>
               <div className="plus"><Plus size={18} /></div>
-              <b style={{ fontSize: 12, fontWeight: 600 }}>Novo projeto</b>
-              <span style={{ fontSize: 10.5 }}>Cena 3D vazia</span>
+              <b style={{ fontSize: 12, fontWeight: 600 }}>{t('newProject')}</b>
+              <span style={{ fontSize: 10.5 }}>{t('emptyScene')}</span>
             </button>
           </div>
         )}
 
         {!loading && projects.length === 0 && (
           <div className="pm-empty">
-            <h3>Nenhum projeto encontrado</h3>
-            <p>Crie um projeto vazio para começar a modelar, animar e renderizar.</p>
+            <h3>{projects.length ? t('noResults') : t('noProjects')}</h3>
+            <p>{t('noProjectsHint')}</p>
           </div>
         )}
       </div>
 
       {showNew && (
         <Modal
-          title="Novo projeto"
+          title={t('newProjectTitle')}
           onClose={() => setShowNew(false)}
           footer={<>
-            <button className="btn ghost" onClick={() => setShowNew(false)}>Cancelar</button>
-            <button className="btn primary" onClick={create} disabled={!name.trim()}>Criar projeto</button>
+            <button className="btn ghost" onClick={() => setShowNew(false)}>{t('cancel')}</button>
+            <button className="btn primary" onClick={create} disabled={!name.trim()}>{t('create')}</button>
           </>}
         >
-          <label className="field"><span>Nome do projeto</span>
+          <label className="field"><span>{t('projectName')}</span>
             <TextField value={name} onChange={setName} autoFocus onEnter={create} />
           </label>
           <div className="field col">
-            <span className="muted">Resolução de renderização</span>
+            <span className="muted">{t('renderResolution')}</span>
             <div className="option-cards">
               {PRESETS.map((p, i) => (
                 <button key={p.label} className={`option-card${preset === i ? ' active' : ''}`} onClick={() => setPreset(i)}>
-                  <b>{p.label}</b><span>{p.width} × {p.height}</span>
+                  <b>{p.label === 'square' ? t('square') : p.label}</b><span>{p.width} × {p.height}</span>
                 </button>
               ))}
             </div>
           </div>
           <div className="form-grid">
-            <label className="field col"><span className="muted">Taxa de quadros</span>
+            <label className="field col"><span className="muted">{t('frameRate')}</span>
               <select className="select" value={fps} onChange={(e) => setFps(Number(e.target.value))}>
                 <option value={24}>24 fps · cinema</option>
                 <option value={25}>25 fps · PAL</option>
@@ -268,16 +278,16 @@ export function ProjectManager() {
                 <option value={60}>60 fps</option>
               </select>
             </label>
-            <label className="field col"><span className="muted">Fim da animação</span>
+            <label className="field col"><span className="muted">{t('animationEnd')}</span>
               <input className="num" type="number" min={1} max={10000} value={frameEnd}
                 onChange={(e) => setFrameEnd(Math.max(1, Number(e.target.value)))} />
             </label>
           </div>
           <div className="pm-storage" style={{ background: '#0b0f16' }}>
             <FolderOpen size={13} />
-            <span>Destino: <b>{folder ?? 'armazenamento do navegador'}</b></span>
+            <span>{t('destination')}: <b>{folder ?? t('browserStorage')}</b></span>
             {!folder && supportsFolderPicker() && (
-              <button className="btn tiny" onClick={chooseFolder}>Selecionar pasta</button>
+              <button className="btn tiny" onClick={chooseFolder}>{t('chooseFolder')}</button>
             )}
           </div>
           <div className="muted" style={{ display: 'flex', gap: 7, alignItems: 'flex-start', lineHeight: 1.5 }}>
@@ -290,11 +300,11 @@ export function ProjectManager() {
 
       {confirmDel && (
         <Modal
-          title="Excluir projeto"
+          title={t('deleteTitle')}
           onClose={() => setConfirmDel(null)}
           footer={<>
-            <button className="btn ghost" onClick={() => setConfirmDel(null)}>Cancelar</button>
-            <button className="btn danger" onClick={remove}><Trash2 size={14} /> Excluir definitivamente</button>
+            <button className="btn ghost" onClick={() => setConfirmDel(null)}>{t('cancel')}</button>
+            <button className="btn danger" onClick={remove}><Trash2 size={14} /> {t('deleteConfirm')}</button>
           </>}
         >
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
@@ -312,14 +322,14 @@ export function ProjectManager() {
 
       {renaming && (
         <Modal
-          title="Renomear projeto"
+          title={t('rename')}
           onClose={() => setRenaming(null)}
           footer={<>
-            <button className="btn ghost" onClick={() => setRenaming(null)}>Cancelar</button>
-            <button className="btn primary" onClick={doRename}><Check size={14} /> Salvar</button>
+            <button className="btn ghost" onClick={() => setRenaming(null)}>{t('cancel')}</button>
+            <button className="btn primary" onClick={doRename}><Check size={14} /> {t('save')}</button>
           </>}
         >
-          <label className="field"><span>Nome</span>
+          <label className="field"><span>{t('name')}</span>
             <TextField value={renameText} onChange={setRenameText} autoFocus onEnter={doRename} />
           </label>
         </Modal>

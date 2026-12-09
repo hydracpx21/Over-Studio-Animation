@@ -16,7 +16,7 @@ import { downloadScene, importModelFile } from '../../engine/io/modelIO';
 import { exportProjectFile, saveProject } from '../../storage/projectStorage';
 import { Modal, Toast, useToast } from '../ui/controls';
 
-export function Studio() {
+export function Studio({ onExit }: { onExit?: () => void }) {
   const project = useStudio((s) => s.project);
   const dirty = useStudio((s) => s.dirty);
   const workspace = useStudio((s) => s.workspace);
@@ -31,6 +31,7 @@ export function Studio() {
   const [importing, setImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { message, show } = useToast();
+  const exit = onExit ?? (() => useStudio.getState().closeProject());
   const saveRef = useRef<() => Promise<void>>(async () => {});
 
   const save = async (silent = false) => {
@@ -54,7 +55,7 @@ export function Studio() {
 
   const back = () => {
     if (useStudio.getState().dirty) setShowExit(true);
-    else useStudio.getState().closeProject();
+    else exit();
   };
 
   const exportScene = async (fmt: 'glb' | 'obj') => {
@@ -232,10 +233,10 @@ export function Studio() {
           onClose={() => setShowExit(false)}
           footer={<>
             <button className="btn ghost" onClick={() => setShowExit(false)}>Cancelar</button>
-            <button className="btn danger" onClick={() => { setShowExit(false); useStudio.getState().closeProject(); }}>
+            <button className="btn danger" onClick={() => { setShowExit(false); exit(); }}>
               <X size={13} /> Sair sem salvar
             </button>
-            <button className="btn primary" onClick={async () => { await save(true); setShowExit(false); useStudio.getState().closeProject(); }}>
+            <button className="btn primary" onClick={async () => { await save(true); setShowExit(false); exit(); }}>
               <Save size={13} /> Salvar e sair
             </button>
           </>}
