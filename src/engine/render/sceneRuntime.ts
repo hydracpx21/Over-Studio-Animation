@@ -31,7 +31,7 @@ export interface Runtime {
   baseLightColor?: THREE.Color;
   baseLightIntensity?: number;
   camera?: THREE.Camera;
-  cameraHelper?: THREE.CameraHelper;
+  cameraIcon?: THREE.Mesh;
   armature?: ArmatureRuntime;
   armatureSig?: string;
   particles?: ParticleSystem;
@@ -46,6 +46,56 @@ export interface Runtime {
 
 const DEFAULT_MESH_MAT = () => new THREE.MeshStandardMaterial({ color: '#aeb6c4', roughness: 0.55, metalness: 0.05 });
 const ACCENT = 0x8b7cff;
+
+function createCameraIcon(): THREE.Mesh {
+  const material = new THREE.MeshBasicMaterial({ color: '#cfd6e2', transparent: true, opacity: 0.95, depthTest: false });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.34), material);
+  body.userData.helper = true;
+  body.renderOrder = 12;
+
+  const lens = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.09, 0.11, 18),
+    new THREE.MeshBasicMaterial({ color: '#232b3a', depthTest: false }),
+  );
+  lens.rotation.x = Math.PI / 2;
+  lens.position.z = -0.225;
+  body.add(lens);
+
+  const viewfinder = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.09), material);
+  viewfinder.position.set(0, 0.125, 0.02);
+  body.add(viewfinder);
+
+  const record = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff5d73, depthTest: false }),
+  );
+  record.position.set(0.085, 0.075, 0.18);
+  body.add(record);
+
+  const near = 0.17;
+  const far = 0.55;
+  const nw = 0.12;
+  const nh = 0.075;
+  const fw = 0.2;
+  const fh = 0.13;
+  const points = [
+    new THREE.Vector3(-nw, nh, -near), new THREE.Vector3(-fw, fh, -far),
+    new THREE.Vector3(nw, nh, -near), new THREE.Vector3(fw, fh, -far),
+    new THREE.Vector3(-nw, -nh, -near), new THREE.Vector3(-fw, -fh, -far),
+    new THREE.Vector3(nw, -nh, -near), new THREE.Vector3(fw, -fh, -far),
+    new THREE.Vector3(-fw, fh, -far), new THREE.Vector3(fw, fh, -far),
+    new THREE.Vector3(fw, fh, -far), new THREE.Vector3(fw, -fh, -far),
+    new THREE.Vector3(fw, -fh, -far), new THREE.Vector3(-fw, -fh, -far),
+    new THREE.Vector3(-fw, -fh, -far), new THREE.Vector3(-fw, fh, -far),
+  ];
+  const lines = new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.5, depthTest: false }),
+  );
+  lines.renderOrder = 11;
+  body.add(lines);
+  return body;
+}
 
 function addSphericalUVs(geo: THREE.BufferGeometry, mesh: MeshData) {
   const b = bounds(mesh);
@@ -79,7 +129,9 @@ export class SceneRuntime {
   clayMaterial = new THREE.MeshStandardMaterial({ color: '#b9c1cf', roughness: 0.7, metalness: 0.02 });
   wireMaterial = new THREE.MeshBasicMaterial({ color: '#8fa3bf', wireframe: true });
   private helperGroup = new THREE.Group();
-  private grid: THREE.GridHelper;
+  private grid: THREE.Mesh;
+  private gridMaterial: THREE.ShaderMaterial;
+  private gridEnabled = true;
   private ground: THREE.Mesh;
   private axes: THREE.AxesHelper;
   private ambient: THREE.AmbientLight;
@@ -99,17 +151,72 @@ export class SceneRuntime {
     this.helperGroup.name = 'helpers';
     scene.add(this.helperGroup);
 
-    this.grid = new THREE.GridHelper(40, 80, 0x4a5672, 0x232c3c);
-    const gm = this.grid.material as THREE.Material;
-    gm.transparent = true;
-    gm.opacity = 0.95;
-    gm.depthWrite = false;
-    this.grid.userData.helper = true;
+    this.gridMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uMinor: { value: new THREE.Color('#2a3548') },
+        uMajor: { value: new THREE.Color('#5a6a8a') },
+        uAxisX: { value: new THREE.Color('#b84b58') },
+        uAxisZ: { value: new THREE.Color('#4666b8') },
+        uCameraXZ: { value: new THREE.Vector2(0, 0) },
+        uFade: { value: 320 },
+      },
+      vertexShader: `
+        varying vec3 vWorld;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWorld = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        varying vec3 vWorld;
+        uniform vec3 uMinor;
+        uniform vec3 uMajor;
+        uniform vec3 uAxisX;
+        uniform vec3 uAxisZ;
+        uniform vec2 uCameraXZ;
+        uniform float uFade;
+        float lineMask(vec2 p, float spacing) {
+          vec2 coord = p / spacing;
+          vec2 width = fwidth(coord);
+          vec2 grid = abs(fract(coord - 0.5) - 0.5) / max(width, vec2(1e-5));
+          return 1.0 - min(min(grid.x, grid.y), 1.0);
+        }
+        void main() {
+          vec2 p = vWorld.xz;
+          float minor = lineMask(p, 1.0);
+          float major = lineMask(p, 10.0);
+          float xAxis = 1.0 - min(abs(p.y) / max(fwidth(p.y), 1e-5), 1.0);
+          float zAxis = 1.0 - min(abs(p.x) / max(fwidth(p.x), 1e-5), 1.0);
+          vec3 color = mix(uMinor, uMajor, major);
+          float alpha = max(minor * 0.38, major * 0.82);
+          color = mix(color, uAxisX, xAxis);
+          color = mix(color, uAxisZ, zAxis);
+          alpha = max(alpha, max(xAxis, zAxis) * 0.95);
+          float d = distance(p, uCameraXZ);
+          alpha *= 1.0 - smoothstep(uFade * 0.45, uFade, d);
+          if (alpha < 0.008) discard;
+          gl_FragColor = vec4(color, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.DoubleSide,
+    });
+    this.grid = new THREE.Mesh(new THREE.PlaneGeometry(100000, 100000), this.gridMaterial);
+    this.grid.rotation.x = -Math.PI / 2;
     this.grid.position.y = 0.001;
+    this.grid.frustumCulled = false;
+    this.grid.renderOrder = 1;
+    this.grid.userData.helper = true;
     this.helperGroup.add(this.grid);
 
     this.ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
+      new THREE.PlaneGeometry(100000, 100000),
       new THREE.MeshStandardMaterial({ color: '#0d1016', roughness: 0.96, metalness: 0 }),
     );
     this.ground.rotation.x = -Math.PI / 2;
@@ -141,11 +248,11 @@ export class SceneRuntime {
 
   setHelpersVisible(visible: boolean) {
     this.helperGroup.visible = visible;
-    this.grid.visible = visible && (this.project?.environment.gridVisible ?? true);
+    this.grid.visible = visible && this.gridEnabled && (this.project?.environment.gridVisible ?? true);
     this.ground.visible = visible && (this.project?.environment.groundVisible ?? true);
     for (const rt of this.runtimes.values()) {
       if (rt.lightHelper) rt.lightHelper.visible = visible;
-      if (rt.cameraHelper) rt.cameraHelper.visible = visible;
+      if (rt.cameraIcon) rt.cameraIcon.visible = visible;
       if (rt.lightIcon) rt.lightIcon.visible = visible;
     }
   }
@@ -241,7 +348,7 @@ export class SceneRuntime {
     this.ambient.intensity = env.ambientIntensity;
     this.hemi.intensity = env.ambientIntensity * 0.8;
     this.hemi.color.set(env.ambientColor);
-    this.grid.visible = env.gridVisible;
+    this.grid.visible = this.gridEnabled && env.gridVisible;
     this.ground.visible = env.groundVisible;
     (this.ground.material as THREE.MeshStandardMaterial).color.set(env.groundColor);
   }
@@ -294,6 +401,10 @@ export class SceneRuntime {
       const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
       group.add(cam);
       rt.camera = cam;
+      const icon = createCameraIcon();
+      icon.userData.objectId = obj.id;
+      group.add(icon);
+      rt.cameraIcon = icon;
     } else if (obj.kind === 'armature') {
       rt.armature = new ArmatureRuntime(group);
     } else if (obj.kind === 'empty' || obj.kind === 'group') {
@@ -520,7 +631,6 @@ export class SceneRuntime {
     if (rt.sigs.camera !== sig || !rt.camera) {
       rt.sigs.camera = sig;
       if (rt.camera) rt.camera.removeFromParent();
-      if (rt.cameraHelper) { rt.cameraHelper.removeFromParent(); rt.cameraHelper = undefined; }
       let cam: THREE.Camera;
       if (resolved.projection === 'orthographic') {
         const o = new THREE.OrthographicCamera(-resolved.orthoSize, resolved.orthoSize, resolved.orthoSize, -resolved.orthoSize, resolved.near, resolved.far);
@@ -531,10 +641,6 @@ export class SceneRuntime {
       cam.userData.objectId = obj.id;
       rt.group.add(cam);
       rt.camera = cam;
-      const helper = new THREE.CameraHelper(cam);
-      helper.userData.helper = true;
-      this.scene.add(helper);
-      rt.cameraHelper = helper;
     }
   }
 
@@ -706,12 +812,23 @@ export class SceneRuntime {
   updateHelpers() {
     for (const rt of this.runtimes.values()) {
       (rt.lightHelper as any)?.update?.();
-      rt.cameraHelper?.update();
     }
   }
 
   setGridVisible(v: boolean) {
+    this.gridEnabled = v;
     this.grid.visible = v;
+  }
+
+  updateGrid(center: THREE.Vector3, cameraPos: THREE.Vector3) {
+    const snap = 10;
+    const x = Math.round(center.x / snap) * snap;
+    const z = Math.round(center.z / snap) * snap;
+    this.grid.position.set(x, 0.001, z);
+    this.ground.position.set(x, -0.002, z);
+    const fade = Math.max(320, cameraPos.distanceTo(center) * 2.4);
+    (this.gridMaterial.uniforms.uCameraXZ.value as THREE.Vector2).set(cameraPos.x, cameraPos.z);
+    this.gridMaterial.uniforms.uFade.value = fade;
   }
 
   prepareOutput() {
@@ -719,7 +836,7 @@ export class SceneRuntime {
     this.ground.visible = this.project?.environment.groundVisible ?? true;
     for (const rt of this.runtimes.values()) {
       if (rt.lightHelper) rt.lightHelper.visible = false;
-      if (rt.cameraHelper) rt.cameraHelper.visible = false;
+      if (rt.cameraIcon) rt.cameraIcon.visible = false;
       if (rt.lightIcon) rt.lightIcon.visible = false;
       if (rt.armature) {
         rt.armature.lines.visible = false;
@@ -746,7 +863,6 @@ export class SceneRuntime {
     rt.hairLines?.geometry.dispose();
     rt.particlePoints?.geometry.dispose();
     rt.armature?.dispose();
-    rt.cameraHelper?.removeFromParent();
     rt.lightHelper?.removeFromParent();
     rt.group.removeFromParent();
     rt.group.traverse((o) => {
@@ -762,6 +878,7 @@ export class SceneRuntime {
     const list: THREE.Object3D[] = [];
     for (const rt of this.runtimes.values()) {
       if (rt.mesh) list.push(rt.mesh);
+      if (rt.cameraIcon) list.push(rt.cameraIcon);
       if (rt.clothMesh) list.push(rt.clothMesh);
       if (rt.particlePoints) list.push(rt.particlePoints);
       if (rt.hairLines) list.push(rt.hairLines);
@@ -787,6 +904,7 @@ export class SceneRuntime {
     this.clayMaterial.dispose();
     this.backgroundTex?.dispose();
     this.grid.geometry.dispose();
+    this.gridMaterial.dispose();
     this.ground.geometry.dispose();
   }
 }

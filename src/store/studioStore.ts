@@ -8,6 +8,9 @@ import {
   baseObject, clamp, createEmptyProject, createMeshObject, defaultMaterial, hexToRgb, uid,
 } from '../lib/utils';
 import { bounds, createPrimitive, getVertex } from '../engine/geometry/meshData';
+import {
+  bevelFaces, extrudeFaces, fillHoles, flipFaces, insetFaces, loopCut, mergeSelected, subdivideFaces,
+} from '../engine/edit/meshOps';
 import { createHumanoidArmature, createMannequinMesh, defaultExpressions, skinBinding } from '../engine/rig/humanoid';
 import { defaultModifier } from '../engine/modifiers/modifiers';
 import { keyframeLabel, objectChannelValue } from '../engine/anim/channels';
@@ -115,6 +118,7 @@ interface StudioState {
   removeTexture: (id: ID) => void;
 
   replaceMesh: (id: ID, mesh: MeshData, history?: boolean) => void;
+  applyMeshTool: (tool: ToolId, amount?: number) => boolean;
 
   addAction: () => void;
   duplicateAction: () => void;
@@ -646,6 +650,68 @@ export const useStudio = create<StudioState>((set, get) => ({
       return { ...o, mesh: { ...o.mesh, positions: mesh.positions, faces: mesh.faces }, meshRev: (o.meshRev ?? 0) + 1 };
     });
     set({ project: { ...project, objects, updatedAt: Date.now() }, revision: get().revision + 1, dirty: true });
+  },
+
+  applyMeshTool: (tool, amount = 0.22) => {
+    const st = get();
+    const obj = st.project?.objects.find((o) => o.id === st.selection.objectIds[0] && o.kind === 'mesh');
+    if (!obj?.mesh) { st.log('Selecione um objeto de malha.'); return false; }
+    const mesh = obj.mesh;
+    const sel = st.selection;
+    const allFaces = mesh.faces.map((_, i) => i);
+    let res: { mesh: MeshData; verts: number[]; edges: string[]; faces: number[] } | null = null;
+    let error = '';
+    try {
+      switch (tool) {
+        case 'extrude':
+          res = extrudeFaces(mesh, sel.faces.length ? sel.faces : allFaces, amount);
+          break;
+        case 'inset':
+          res = insetFaces(mesh, sel.faces.length ? sel.faces : allFaces, amount);
+          break;
+        case 'bevel':
+          res = bevelFaces(mesh, sel.faces.length ? sel.faces : allFaces, amount * 0.6);
+          break;
+        case 'subdivide':
+          res = subdivideFaces(mesh, sel.faces.length ? sel.faces : allFaces);
+          break;
+        case 'loopcut': {
+          if (!sel.edges.length) { error = 'Selecione uma aresta para cortar o laço.'; break; }
+          const [a, b] = sel.edges[0].split('_').map(Number);
+          res = loopCut(mesh, [a, b]);
+          if (!res) error = 'Não foi possível encontrar um laço de quadriláteros nesta aresta.';
+          break;
+        }
+        case 'merge':
+          if (sel.vertices.length < 2) { error = 'Selecione ao menos dois vértices.'; break; }
+          res = mergeSelected(mesh, sel.vertices);
+          break;
+        case 'fill':
+          if (!sel.edges.length) { error = 'Selecione as arestas do furo.'; break; }
+          res = fillHoles(mesh, sel.edges);
+          break;
+        case 'flip':
+          res = flipFaces(mesh, sel.faces.length ? sel.faces : allFaces);
+          break;
+        default:
+          error = 'Ferramenta de malha não disponível.';
+      }
+    } catch {
+      error = 'A operação não pôde ser aplicada a esta seleção.';
+    }
+    if (!res) { st.log(error || 'A operação não produziu geometria.'); return false; }
+    st.pushHistory();
+    st.replaceMesh(obj.id, res.mesh, false);
+    set({
+      selection: {
+        ...st.selection,
+        vertices: res.verts,
+        edges: res.edges,
+        faces: res.faces,
+      },
+    });
+    st.log(`Operação de malha aplicada · ${Math.round(res.mesh.positions.length / 3)} vértices.`);
+    return true;
   },
 
   addAction: () => get().mutate('Nova ação', (p) => {

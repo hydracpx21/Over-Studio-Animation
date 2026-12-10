@@ -115,9 +115,9 @@ export class EditorRenderer {
     this.scene.environmentIntensity = 0.35;
     pmrem.dispose();
 
-    this.perspCamera = new THREE.PerspectiveCamera(45, 1, 0.05, 5000);
+    this.perspCamera = new THREE.PerspectiveCamera(45, 1, 0.01, 100000);
     this.perspCamera.position.set(4.5, 3.2, 5.6);
-    this.orthoCamera = new THREE.OrthographicCamera(-4, 4, 4, -4, -1000, 5000);
+    this.orthoCamera = new THREE.OrthographicCamera(-4, 4, 4, -4, -100000, 100000);
     this.orthoCamera.position.copy(this.perspCamera.position);
     this.runtime = new SceneRuntime(this.scene);
     this.scene.add(this.editOverlay);
@@ -179,9 +179,11 @@ export class EditorRenderer {
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.09;
     this.orbit.screenSpacePanning = true;
-    this.orbit.minDistance = 0.15;
-    this.orbit.maxDistance = 500;
-    this.orbit.maxPolarAngle = Math.PI * 0.995;
+    this.orbit.minDistance = 0.01;
+    this.orbit.maxDistance = 20000;
+    this.orbit.minPolarAngle = 0;
+    this.orbit.maxPolarAngle = Math.PI;
+    this.orbit.zoomToCursor = true;
     this.orbit.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN } as any;
     this.orbit.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   }
@@ -242,10 +244,11 @@ export class EditorRenderer {
       next.top = 3.2; next.bottom = -3.2;
       next.updateProjectionMatrix();
     }
+    const target = this.orbit.target.clone();
     this.orbit.dispose();
     this.orbit = new OrbitControls(next, this.canvas);
     this.configureOrbit();
-    this.orbit.target.set(0, 1, 0);
+    this.orbit.target.copy(target);
     this.orbit.update();
     this.gizmo.camera = next;
     this.refreshSelectionVisuals();
@@ -748,6 +751,13 @@ export class EditorRenderer {
     if (this.orthographic) {
       this.orthoCamera.updateProjectionMatrix();
     }
+    const activeView = this.cameraView ? this.activeCameraRuntime(false) : null;
+    if (activeView) {
+      const pos = activeView.camera.getWorldPosition(this.gridFocus);
+      this.runtime.updateGrid(pos, pos);
+    } else {
+      this.runtime.updateGrid(this.orbit.target, this.camera.position);
+    }
     this.orbit.update();
     if (!this.outputMode) {
       this.gizmoHelper.visible = this.showOverlays && this.transformMode !== 'none' && this.mode !== 'pose' && Boolean((this.gizmo as any).object);
@@ -764,6 +774,7 @@ export class EditorRenderer {
   /* ---------------------------------------------------------------- */
 
   private outputHidden: Array<[THREE.Object3D, boolean]> = [];
+  private gridFocus = new THREE.Vector3();
 
   private beginOutput(width: number, height: number) {
     this.outputMode = true;
@@ -781,7 +792,7 @@ export class EditorRenderer {
     for (const b of this.boxes.values()) hide(b);
     for (const e of this.selectionEdges.values()) hide(e);
     for (const rt of this.runtime.runtimes.values()) {
-      hide(rt.lightHelper); hide(rt.cameraHelper); hide(rt.lightIcon);
+      hide(rt.lightHelper); hide(rt.cameraIcon); hide(rt.lightIcon);
       if (rt.armature) { hide(rt.armature.lines); hide(rt.armature.joints); hide(rt.armature.selectedLine); }
     }
     this.runtime.prepareOutput();

@@ -10,7 +10,7 @@ import { useStudio, activeAction } from '../../store/studioStore';
 import { useClock } from '../../store/useClock';
 import { clock } from '../../store/clock';
 import { Brand } from '../ui/Brand';
-import type { Workspace } from '../../types';
+import type { ToolId, Workspace } from '../../types';
 
 const WORKSPACES: Array<{ id: Workspace; label: string; icon: any }> = [
   { id: 'layout', label: 'Layout', icon: LayoutDashboard },
@@ -62,6 +62,8 @@ export function TopBar({ onSave, onBack, onImportModel, onExport, onRenderImage,
   const addAction = useStudio((s) => s.addAction);
   const selection = useStudio((s) => s.selection);
   const setMode = useStudio((s) => s.setMode);
+  const mode = useStudio((s) => s.mode);
+  const applyMeshTool = useStudio((s) => s.applyMeshTool);
   const setBottomTab = useStudio((s) => s.setBottomTab);
   const { frame, playing, fps } = useClock();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -89,6 +91,16 @@ export function TopBar({ onSave, onBack, onImportModel, onExport, onRenderImage,
   };
 
   const run = (fn: () => void) => { setOpenMenu(null); fn(); };
+  const runMesh = (tool: ToolId) => {
+    const st = useStudio.getState();
+    if (!st.project) return;
+    if (!st.selection.objectIds.length) {
+      const first = st.project.objects.find((o) => o.kind === 'mesh');
+      if (first) st.setSelection([first.id]);
+    }
+    if (mode !== 'edit') setMode('edit');
+    applyMeshTool(tool);
+  };
   const keySelected = (paths: string[]) => {
     for (const id of selection.objectIds) keyframeObject(id, paths);
   };
@@ -160,13 +172,13 @@ export function TopBar({ onSave, onBack, onImportModel, onExport, onRenderImage,
           <Row label="Modo edição" kbd="Tab" onClick={() => run(() => setMode('edit'))} />
           <Row label="Escultura" onClick={() => run(() => setWorkspace('sculpt'))} />
           <div className="menu-sep" />
-          <Row label="Extrudar" kbd="E" icon={ArrowUpFromLine} onClick={() => run(() => setBottomTab('timeline'))} />
-          <Row label="Inserir face" kbd="I" icon={SquareDashed} onClick={() => run(() => setBottomTab('timeline'))} />
-          <Row label="Subdividir" icon={Grid2x2} onClick={() => run(() => setBottomTab('timeline'))} />
-          <Row label="Cortar laço" icon={Scissors} onClick={() => run(() => setBottomTab('timeline'))} />
-          <Row label="Mesclar" icon={Component} onClick={() => run(() => setBottomTab('timeline'))} />
-          <Row label="Inverter normais" icon={FlipHorizontal2} onClick={() => run(() => setBottomTab('timeline'))} />
-          <Row label="Preencher furo" icon={PaintBucket} onClick={() => run(() => setBottomTab('timeline'))} />
+          <Row label="Extrudar" kbd="E" icon={ArrowUpFromLine} onClick={() => run(() => runMesh('extrude'))} />
+          <Row label="Inserir face" kbd="I" icon={SquareDashed} onClick={() => run(() => runMesh('inset'))} />
+          <Row label="Subdividir" icon={Grid2x2} onClick={() => run(() => runMesh('subdivide'))} />
+          <Row label="Cortar laço" icon={Scissors} onClick={() => run(() => runMesh('loopcut'))} />
+          <Row label="Mesclar" icon={Component} onClick={() => run(() => runMesh('merge'))} />
+          <Row label="Inverter normais" icon={FlipHorizontal2} onClick={() => run(() => runMesh('flip'))} />
+          <Row label="Preencher furo" icon={PaintBucket} onClick={() => run(() => runMesh('fill'))} />
         </Menu>
         <Menu id="anim" label="Animação">
           <Row label={playing ? 'Pausar' : 'Reproduzir'} kbd="Espaço" icon={playing ? Pause : Play} onClick={() => run(() => clock.toggle())} />
