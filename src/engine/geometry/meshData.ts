@@ -472,17 +472,30 @@ export function smoothMesh(m: MeshData, factor = 0.5, iterations = 1): MeshData 
 /* Three helpers                                                       */
 /* ------------------------------------------------------------------ */
 
-export function toBufferGeometry(m: MeshData, flat = false): THREE.BufferGeometry {
+export function toBufferGeometry(m: MeshData, flat = false, useImportedNormals = true): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   const pos = new Float32Array(m.positions);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (m.uvs && m.uvs.length === (m.positions.length / 3) * 2) {
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(m.uvs), 2));
+  }
+  if (m.colors && m.colors.length === m.positions.length) {
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.colors), 3));
+  }
+  if (useImportedNormals && m.normals && m.normals.length === m.positions.length) {
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(m.normals), 3));
+  }
   g.setIndex(triangulate(m.faces));
-  if (!flat) g.computeVertexNormals();
-  else {
-    const ng = g.toNonIndexed();
-    ng.computeVertexNormals();
-    g.dispose();
-    return ng;
+  if (flat || !g.getAttribute('normal')) {
+    if (flat) {
+      const ng = g.toNonIndexed();
+      ng.computeVertexNormals();
+      g.dispose();
+      ng.computeBoundingSphere();
+      ng.computeBoundingBox();
+      return ng;
+    }
+    g.computeVertexNormals();
   }
   g.computeBoundingSphere();
   g.computeBoundingBox();

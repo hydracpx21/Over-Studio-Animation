@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { MaterialData, ShaderLink, ShaderNode, TextureAsset } from '../../types';
+import type { ID, MaterialData, ShaderLink, ShaderNode, TextureAsset } from '../../types';
 import { uid } from '../../lib/utils';
 
 export type PortType = 'color' | 'scalar' | 'vector' | 'texture' | 'shader';
@@ -569,6 +569,7 @@ export function compileMaterial(
       side: mat.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       flatShading: mat.flatShading,
       wireframe: mat.wireframe,
+      vertexColors: Boolean(mat.vertexColors),
     }),
     textures: [],
   };
@@ -618,24 +619,49 @@ export function compileMaterial(
         }
       }
     }
-  } else if (mat.textureId) {
-    const asset = textureAssets.find((t) => t.id === mat.textureId);
-    if (asset) {
-      let tex = imageCache.get(asset.id);
+  } else {
+    const loadAsset = (id: ID | null | undefined, srgb: boolean): THREE.Texture | null => {
+      if (!id) return null;
+      const asset = textureAssets.find((t) => t.id === id);
+      if (!asset) return null;
+      const key = `${asset.id}:${srgb ? 'srgb' : 'linear'}`;
+      let tex = imageCache.get(key);
       if (!tex) {
         tex = new THREE.TextureLoader().load(asset.dataUrl);
-        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        tex.flipY = asset.flipY ?? true;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        imageCache.set(asset.id, tex);
+        imageCache.set(key, tex);
       }
       const clone = tex.clone();
       clone.needsUpdate = true;
-      clone.repeat.set(mat.textureScale, mat.textureScale);
-      clone.wrapS = clone.wrapT = THREE.RepeatWrapping;
-      out.material.map = clone;
-      out.material.color.set('#ffffff');
+      clone.flipY = asset.flipY ?? true;
+      clone.repeat.set(
+        mat.textureRepeat?.[0] ?? mat.textureScale,
+        mat.textureRepeat?.[1] ?? mat.textureScale,
+      );
+      if (mat.textureOffset) clone.offset.set(mat.textureOffset[0], mat.textureOffset[1]);
+      clone.rotation = mat.textureRotation ?? 0;
+      clone.wrapS = clone.wrapT = mat.textureWrap === 'clamp' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
       out.textures.push(clone);
+      return clone;
+    };
+    const base = loadAsset(mat.textureId, true);
+    if (base) {
+      out.material.map = base;
+      out.material.color.set('#ffffff');
     }
+    const normal = loadAsset(mat.normalTextureId, false);
+    if (normal) {
+      out.material.normalMap = normal;
+      out.material.normalScale.setScalar(mat.normalScale ?? 1);
+    }
+    const roughness = loadAsset(mat.roughnessTextureId, false);
+    if (roughness) out.material.roughnessMap = roughness;
+    const metalness = loadAsset(mat.metalnessTextureId, false);
+    if (metalness) out.material.metalnessMap = metalness;
+    const emissive = loadAsset(mat.emissiveTextureId, true);
+    if (emissive) out.material.emissiveMap = emissive;
   }
 
   out.material.needsUpdate = true;

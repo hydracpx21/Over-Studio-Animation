@@ -747,16 +747,14 @@ export class EditorRenderer {
       }
     }
     this.runtime.updateHelpers();
+    for (const rt of this.runtime.runtimes.values()) {
+      if (rt.cameraIcon) {
+        rt.cameraIcon.visible = this.showOverlays && (!this.cameraView || rt.id !== this.activeCameraId);
+      }
+    }
     for (const box of this.boxes.values()) box.update();
     if (this.orthographic) {
       this.orthoCamera.updateProjectionMatrix();
-    }
-    const activeView = this.cameraView ? this.activeCameraRuntime(false) : null;
-    if (activeView) {
-      const pos = activeView.camera.getWorldPosition(this.gridFocus);
-      this.runtime.updateGrid(pos, pos);
-    } else {
-      this.runtime.updateGrid(this.orbit.target, this.camera.position);
     }
     this.orbit.update();
     if (!this.outputMode) {
@@ -765,6 +763,7 @@ export class EditorRenderer {
       this.brushCursor.visible = this.brushCursor.visible && (this.mode === 'sculpt');
     }
     const view = this.resolveRenderView(false);
+    this.runtime.updateGrid(view.camera, this.cameraView ? view.camera.getWorldPosition(this.gridFocus) : this.orbit.target);
     this.renderer.toneMappingExposure = view.data ? exposureFactor(view.data) : 1.05;
     this.renderScene(view.camera, view.rect, view.data);
   };

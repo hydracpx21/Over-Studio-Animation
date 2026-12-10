@@ -89,7 +89,7 @@ export function MobileStudio({ onExit }: { onExit?: () => void }) {
     setImporting(true);
     try {
       const res = await importModelFile(file, project.collections[0].id);
-      useStudio.getState().importObjects(res.objects, res.materials);
+      useStudio.getState().importObjects(res.objects, res.materials, res.textures);
       show(`${res.objects.length} malha(s) importada(s).`);
       useStudio.getState().log(`Modelo importado: ${file.name}`);
     } catch (e: any) {

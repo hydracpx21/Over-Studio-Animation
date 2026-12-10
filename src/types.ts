@@ -10,6 +10,12 @@ export interface MeshData {
   positions: number[];
   /** Polygon faces as vertex index loops (triangles, quads, ngons). */
   faces: number[][];
+  /** Optional imported UV coordinates, two floats per vertex. */
+  uvs?: number[];
+  /** Optional imported normals, three floats per vertex. */
+  normals?: number[];
+  /** Optional imported vertex colours, three floats per vertex. */
+  colors?: number[];
 }
 
 export type PrimitiveKind =
@@ -167,6 +173,8 @@ export interface SceneObject {
   transform: Transform;
   visible: boolean;
   locked: boolean;
+  /** Imported hierarchy nodes hide their editor axes by default. */
+  helperHidden?: boolean;
 
   mesh?: MeshData & { primitive: PrimitiveKind; materialId: ID | null };
   meshRev?: number;
@@ -229,6 +237,18 @@ export interface MaterialData {
   wireframe: boolean;
   textureId: ID | null;
   textureScale: number;
+  /** Optional PBR maps preserved from imported models. */
+  normalTextureId?: ID | null;
+  roughnessTextureId?: ID | null;
+  metalnessTextureId?: ID | null;
+  emissiveTextureId?: ID | null;
+  normalScale?: number;
+  vertexColors?: boolean;
+  /** Optional UV transform preserved from imported materials. */
+  textureRepeat?: [number, number];
+  textureOffset?: [number, number];
+  textureRotation?: number;
+  textureWrap?: 'repeat' | 'clamp';
   nodes: { nodes: ShaderNode[]; links: ShaderLink[] } | null;
 }
 
@@ -238,6 +258,8 @@ export interface TextureAsset {
   dataUrl: string;
   width: number;
   height: number;
+  /** glTF textures use the opposite V orientation from the browser default. */
+  flipY?: boolean;
 }
 
 /* ------------------------------------------------------------------ */

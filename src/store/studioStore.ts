@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type {
   ActionData, CollectionData, EditMode, ExpressionWeights, ID, LightData, MaterialData,
   MeshData, ModifierData, Project, SceneObject, SculptSettings, SelectMode, SelectionState,
-  ToolId, Transform, Vec3, Workspace,
+  TextureAsset, ToolId, Transform, Vec3, Workspace,
 } from '../types';
 import {
   baseObject, clamp, createEmptyProject, createMeshObject, defaultMaterial, hexToRgb, uid,
@@ -137,7 +137,7 @@ interface StudioState {
   deleteTrack: (trackId: ID) => void;
   setMaterialNodes: (materialId: ID, nodes: MaterialData['nodes']) => void;
   setTrackInterpolation: (trackIds: ID[], interp: 'bezier' | 'linear' | 'constant') => void;
-  importObjects: (objects: SceneObject[], materials: MaterialData[]) => void;
+  importObjects: (objects: SceneObject[], materials: MaterialData[], textures?: TextureAsset[]) => void;
   updateRender: (patch: Partial<Project['render']>, coalesce?: boolean) => void;
   updateEnvironment: (patch: Partial<Project['environment']>, coalesce?: boolean) => void;
   updatePhysics: (patch: Partial<Project['physics']>, coalesce?: boolean) => void;
@@ -836,8 +836,9 @@ export const useStudio = create<StudioState>((set, get) => ({
     const m = p.materials.find((x) => x.id === materialId);
     if (m) m.nodes = nodes;
   }),
-  importObjects: (objects, materials) => get().mutate('Importar modelo 3D', (p) => {
+  importObjects: (objects, materials, textures = []) => get().mutate('Importar modelo 3D', (p) => {
     p.materials.push(...materials);
+    p.textures.push(...textures);
     p.objects.push(...objects);
     set({ selection: { ...emptySelection(), objectIds: objects.map((o) => o.id) }, activeMaterialId: materials[0]?.id ?? get().activeMaterialId });
   }),
