@@ -749,7 +749,7 @@ export class EditorRenderer {
     this.runtime.updateHelpers();
     for (const rt of this.runtime.runtimes.values()) {
       if (rt.cameraIcon) {
-        rt.cameraIcon.visible = this.showOverlays && (!this.cameraView || rt.id !== this.activeCameraId);
+        rt.cameraIcon.visible = !this.outputMode && this.showOverlays && (!this.cameraView || rt.id !== this.activeCameraId);
       }
     }
     for (const box of this.boxes.values()) box.update();
